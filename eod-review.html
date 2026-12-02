@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NeonSync - EOD Review</title>
+    <meta name="description" content="NeonSync EOD Review — read and review every end-of-day report from your team." />
+    <link rel="icon" type="image/png" href="NS_logo.png">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Manrope:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <script src="https://unpkg.com/@phosphor-icons/web@2.1.1"></script>
+
+    <link rel="stylesheet" href="./main.css" />
+    <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('neonsync-theme') || 'dark');</script>
+  </head>
+
+  <body>
+
+    <!-- Sidebar overlay (mobile) -->
+    <div class="sidebar-overlay" id="sidebar-overlay"></div>
+
+    <!-- Mobile top bar -->
+    <div class="mobile-topbar" id="mobile-topbar">
+      <button class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Open menu">
+        <i class="ph ph-list"></i>
+      </button>
+      <div class="mobile-logo">
+        <div class="mobile-logo-icon"><i class="ph ph-circles-four"></i></div>
+        <span class="mobile-logo-text">NeonSync</span>
+      </div>
+      <div style="width:36px"></div>
+    </div>
+
+    <div class="app-layout" id="app">
+      <div id="sidebar" class="sidebar"></div>
+
+      <main class="main-content">
+        <!-- Page Header -->
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">EOD Review</h1>
+            <p class="page-subtitle" id="eod-review-subtitle">
+              Read every end-of-day report from your team
+            </p>
+          </div>
+        </div>
+
+        <!-- Stats -->
+        <div class="stats-grid eod-stats">
+          <div class="stat-card animate-in">
+            <div class="stat-icon cyan">
+              <i class="ph ph-check-circle"></i>
+            </div>
+            <div class="stat-info">
+              <div class="stat-value" id="stat-eod-today">0</div>
+              <div class="stat-label">Submitted Today</div>
+            </div>
+          </div>
+
+          <div class="stat-card animate-in" style="animation-delay: 0.05s">
+            <div class="stat-icon warning">
+              <i class="ph ph-hourglass-medium"></i>
+            </div>
+            <div class="stat-info">
+              <div class="stat-value" id="stat-eod-pending">0</div>
+              <div class="stat-label">Pending Today</div>
+            </div>
+          </div>
+
+          <div class="stat-card animate-in" style="animation-delay: 0.1s">
+            <div class="stat-icon purple">
+              <i class="ph ph-notebook"></i>
+            </div>
+            <div class="stat-info">
+              <div class="stat-value" id="stat-eod-total">0</div>
+              <div class="stat-label">Total Reports</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Toolbar -->
+        <div class="toolbar">
+          <input
+            type="text"
+            id="eod-search"
+            class="form-input"
+            placeholder="Search by member, work, or blocker..."
+          />
+
+          <select id="eod-member-filter" class="form-input form-select">
+            <option value="">All Members</option>
+          </select>
+        </div>
+
+        <!-- Quick date filters -->
+        <div class="filter-bar">
+          <button class="filter-btn" data-range="today">Today</button>
+          <button class="filter-btn active" data-range="7">Last 7 Days</button>
+          <button class="filter-btn" data-range="30">Last 30 Days</button>
+          <button class="filter-btn" data-range="all">All Time</button>
+        </div>
+
+        <!-- Reports feed -->
+        <div id="eod-feed" class="eod-feed">
+          <div class="empty-state" style="padding:48px 20px;">
+            <div class="eod-spinner"></div>
+            <p>Loading EOD reports...</p>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- View Report Modal -->
+    <div class="modal-overlay" id="eod-view-modal">
+      <div class="modal eod-modal-body">
+        <div class="modal-header">
+          <span class="modal-title">
+            <i class="ph ph-notebook" style="color:var(--cyan);margin-right:6px;"></i>
+            EOD Report
+          </span>
+          <button class="modal-close" id="eod-view-close-btn" aria-label="Close report">
+            <i class="ph ph-x"></i>
+          </button>
+        </div>
+
+        <div class="eod-view-hero">
+          <div class="eod-avatar" id="eod-view-avatar"></div>
+          <div style="flex:1;min-width:0;">
+            <div class="eod-view-name" id="eod-view-name"></div>
+            <div class="eod-card-meta" id="eod-view-meta"></div>
+          </div>
+          <span id="eod-view-role"></span>
+        </div>
+
+        <div class="eod-view-section">
+          <div class="eod-view-label">Work done</div>
+          <div class="eod-view-body" id="eod-view-work"></div>
+        </div>
+
+        <div class="eod-view-section" id="eod-view-blockers-section" style="display:none;">
+          <div class="eod-view-label">Blockers / help needed</div>
+          <div class="eod-blocker-note" id="eod-view-blockers"></div>
+        </div>
+
+        <div class="eod-view-footer" id="eod-view-footer"></div>
+      </div>
+    </div>
+
+    <div id="toast-container" class="toast-container"></div>
+
+    <script type="module" src="./eod-review.js"></script>
+
+  </body>
+</html>

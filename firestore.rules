@@ -149,6 +149,24 @@ service cloud.firestore {
       allow create: if isSameCompany(request.resource.data.get('companyId', '')) && isAdmin();
     }
 
+    // ─── EOD Reports ───────────────────────────────────────────────────────────
+    // Every member can submit/edit their own daily report. Admins and super
+    // admins can read every report in their company for review.
+    match /eodReports/{reportId} {
+      allow read: if isSameCompany(resource.data.get('companyId', '')) && (
+        isAdmin() || resource.data.get('userId', '') == currentUid()
+      );
+      allow create: if isSameCompany(request.resource.data.get('companyId', ''))
+        && request.resource.data.get('userId', '') == currentUid();
+      allow update: if isSameCompany(resource.data.get('companyId', ''))
+        && request.resource.data.get('companyId', '') == resource.data.get('companyId', '')
+        && resource.data.get('userId', '') == currentUid()
+        && request.resource.data.get('userId', '') == currentUid();
+      allow delete: if isSameCompany(resource.data.get('companyId', '')) && (
+        isSuperAdmin() || resource.data.get('userId', '') == currentUid()
+      );
+    }
+
     // ─── Default deny ──────────────────────────────────────────────────────────
     match /{document=**} {
       allow read, write: if false;

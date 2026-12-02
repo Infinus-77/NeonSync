@@ -14,6 +14,8 @@ const charts = {};
 let allTasks = [];
 let allUsers = [];
 let allLogs = [];
+let allEodReports = [];
+const EOD_POINTS = 1;
 
 requireAuth(async (user) => {
   const loadingOverlay = document.getElementById("loading-overlay");
@@ -39,25 +41,47 @@ requireAuth(async (user) => {
 let tasksLoaded = false;
 let usersLoaded = false;
 let logsLoaded = false;
+let eodsLoaded = false;
+
+function allLoaded() {
+  return tasksLoaded && usersLoaded && logsLoaded && eodsLoaded;
+}
 
 function setupListeners() {
   onSnapshot(query(collection(db, "tasks"), where("companyId", "==", currentUser.companyId)), (snap) => {
     allTasks = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     tasksLoaded = true;
-    if (tasksLoaded && usersLoaded && logsLoaded) renderAnalytics();
+    if (allLoaded()) renderAnalytics();
   });
 
   onSnapshot(query(collection(db, "users"), where("companyId", "==", currentUser.companyId)), (snap) => {
     allUsers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     usersLoaded = true;
-    if (tasksLoaded && usersLoaded && logsLoaded) renderAnalytics();
+    if (allLoaded()) renderAnalytics();
   });
 
   onSnapshot(query(collection(db, "taskLogs"), where("companyId", "==", currentUser.companyId), limit(200)), (snap) => {
     allLogs = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.timestamp?.toMillis?.() || 0) - (a.timestamp?.toMillis?.() || 0));
     logsLoaded = true;
-    if (tasksLoaded && usersLoaded && logsLoaded) renderAnalytics();
+    if (allLoaded()) renderAnalytics();
   });
+
+  onSnapshot(query(collection(db, "eodReports"), where("companyId", "==", currentUser.companyId)), (snap) => {
+    allEodReports = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    eodsLoaded = true;
+    if (allLoaded()) renderAnalytics();
+  }, (err) => {
+    console.warn("EOD listener error:", err);
+    eodsLoaded = true;
+    if (allLoaded()) renderAnalytics();
+  });
+}
+
+function todayKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
 window.loadAnalytics = () => renderAnalytics();
@@ -68,11 +92,15 @@ function renderAnalytics() {
   
   let days = 30;
   if (rangeVal === "all") {
-    if (allTasks.length > 0) {
+    if (allTasks.length > 0 || allEodReports.length > 0) {
       let oldest = now;
       allTasks.forEach(t => {
         const c = t.createdAt?.toDate?.();
         if (c && c < oldest) oldest = c;
+      });
+      allEodReports.forEach(r => {
+        const d = r.date ? new Date(`${r.date}T00:00:00`) : null;
+        if (d && d < oldest) oldest = d;
       });
       days = Math.max(7, Math.ceil((now - oldest) / (1000 * 60 * 60 * 24)));
     }
@@ -81,11 +109,14 @@ function renderAnalytics() {
   }
 
   const cutoff = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+  const cutoffKey = todayKey(cutoff);
 
   const tasks = allTasks.filter((t) => {
     const created = t.createdAt?.toDate?.();
     return created && created >= cutoff;
   });
+
+  const eodReports = allEodReports.filter((r) => r.date && r.date >= cutoffKey);
 
   const prevCutoff = new Date(cutoff.getTime() - days * 24 * 60 * 60 * 1000);
   const prevTasks = allTasks.filter((t) => {
@@ -93,15 +124,18 @@ function renderAnalytics() {
     return created && created >= prevCutoff && created < cutoff;
   });
 
-  renderKPIs(tasks, prevTasks, now);
-  renderInsights(tasks, allUsers, now);
+  const prevCutoffKey = todayKey(prevCutoff);
+  const prevEods = allEodReports.filter((r) => r.date && r.date >= prevCutoffKey && r.date < cutoffKey);
+
+  renderKPIs(tasks, prevTasks, now, eodReports, prevEods);
+  renderInsights(tasks, allUsers, now, eodReports);
   renderTimeline(tasks, days);
   renderStatusPie(tasks, now);
   renderPriorityBar(tasks);
   renderDayOfWeekChart(tasks);
   renderAvgTimeChart(tasks);
-  renderLeaderboard(tasks, allUsers);
-  renderMemberProductivity(tasks, allUsers, now);
+  renderLeaderboard(tasks, allUsers, eodReports);
+  renderMemberProductivity(tasks, allUsers, now, eodReports);
 
   const filteredLogs = allLogs.filter((l) => {
     const ts = l.timestamp?.toDate?.();
@@ -112,7 +146,7 @@ function renderAnalytics() {
 
 // ── KPIs ──────────────────────────────────────────────────────────────────────
 
-function renderKPIs(tasks, prevTasks, now) {
+function renderKPIs(tasks, prevTasks, now, eodReports = [], prevEods = []) {
   const completed = tasks.filter((t) => t.status === "completed").length;
   const prevCompleted = prevTasks.filter((t) => t.status === "completed").length;
   const active = tasks.filter((t) => {
@@ -179,6 +213,25 @@ function renderKPIs(tasks, prevTasks, now) {
     document.getElementById("a-utilization-sub").textContent = `${wastedCapacity}% capacity wasted`;
   }
 
+  // EOD participation
+  const eodEl = document.getElementById("a-eod");
+  if (eodEl) {
+    const today = todayKey();
+    const eodSubmitters = new Set(eodReports.map((r) => r.userId)).size;
+    const todaysEods = allEodReports.filter((r) => r.date === today);
+    const todaySubmitters = new Set(todaysEods.map((r) => r.userId)).size;
+    const todayCoverage = members ? Math.round((todaySubmitters / members) * 100) : 0;
+
+    eodEl.textContent = eodReports.length;
+    const sub = document.getElementById("a-eod-sub");
+    if (sub) {
+      sub.textContent = members
+        ? `${eodSubmitters} member${eodSubmitters !== 1 ? "s" : ""} · ${todayCoverage}% in today`
+        : "No team members yet";
+    }
+    setTrend("a-eod-trend", eodReports.length, prevEods.length, "EOD reports");
+  }
+
   // Trends
   setTrend("a-total-trend", tasks.length, prevTasks.length, "tasks");
   setTrend("a-completed-trend", completed, prevCompleted, "completed");
@@ -203,7 +256,7 @@ function setTrend(elId, current, prev, label, invertColors = false) {
 
 // ── Insights ──────────────────────────────────────────────────────────────────
 
-function renderInsights(tasks, users, now) {
+function renderInsights(tasks, users, now, eodReports = []) {
   const el = document.getElementById("insights-row");
   const insights = [];
 
@@ -269,6 +322,27 @@ function renderInsights(tasks, users, now) {
     insights.push({ icon: "ph-warning-octagon", color: "var(--danger)", bg: "rgba(255,69,96,0.08)", border: "rgba(255,69,96,0.2)",
       title: "Overloaded Members", text: `${sanitizeHtml(overUtilized.join(", "))} ${overUtilized.length > 1 ? "are" : "is"} currently overloaded. Consider redistributing tasks.` });
   }
+
+  // EOD participation insight (shown first)
+  const today = todayKey();
+  const todaysEods = allEodReports.filter((r) => r.date === today);
+  const todaySubmitters = new Set(todaysEods.map((r) => r.userId)).size;
+  const periodSubmitters = new Set(eodReports.map((r) => r.userId)).size;
+  const totalMembers = users.length;
+  const todayCoverage = totalMembers ? Math.round((todaySubmitters / totalMembers) * 100) : 0;
+
+  let eodInsight = null;
+  if (!eodReports.length) {
+    eodInsight = { icon: "ph-notebook", color: "var(--amber)", bg: "rgba(245,163,10,0.08)", border: "rgba(245,163,10,0.2)",
+      title: "No EOD Reports Yet", text: "Nobody has submitted an end-of-day report this period. Encourage the team to log daily progress — including work outside the task board." };
+  } else if (totalMembers > 1 && todayCoverage < 50) {
+    eodInsight = { icon: "ph-clock", color: "var(--amber)", bg: "rgba(245,163,10,0.08)", border: "rgba(245,163,10,0.2)",
+      title: `Only ${todaySubmitters} of ${totalMembers} Submitted Today`, text: `${100 - todayCoverage}% of the team hasn't logged an EOD for today yet. A quick reminder keeps progress visible.` };
+  } else {
+    eodInsight = { icon: "ph-notebook", color: "var(--green)", bg: "rgba(16,185,129,0.08)", border: "rgba(16,185,129,0.2)",
+      title: "Strong EOD Participation", text: `${periodSubmitters} of ${totalMembers} member${totalMembers !== 1 ? "s" : ""} logged end-of-day reports this period — ${todayCoverage}% are in for today.` };
+  }
+  insights.unshift(eodInsight);
 
   if (!insights.length) {
     el.innerHTML = "";
@@ -525,19 +599,30 @@ function renderAvgTimeChart(tasks) {
 
 // ── Leaderboard ───────────────────────────────────────────────────────────────
 
-function renderLeaderboard(tasks, users) {
+function renderLeaderboard(tasks, users, eodReports = []) {
+  // Score = weight of completed tasks + 1 point per submitted EOD report.
   const scores = {};
+  const taskCounts = {};
+  const eodCounts = {};
+
   tasks.forEach((t) => {
     if (t.status === "completed") {
       const pts = { critical: 4, high: 3, medium: 2, low: 1 }[t.priority] || 1;
       (t.assignedTo || []).forEach((uid) => {
         scores[uid] = (scores[uid] || 0) + pts;
+        taskCounts[uid] = (taskCounts[uid] || 0) + 1;
       });
     }
   });
 
+  eodReports.forEach((r) => {
+    if (!r.userId) return;
+    scores[r.userId] = (scores[r.userId] || 0) + EOD_POINTS;
+    eodCounts[r.userId] = (eodCounts[r.userId] || 0) + 1;
+  });
+
   const sorted = users
-    .map((u) => ({ ...u, score: scores[u.id] || 0 }))
+    .map((u) => ({ ...u, score: scores[u.id] || 0, taskCount: taskCounts[u.id] || 0, eodCount: eodCounts[u.id] || 0 }))
     .sort((a, b) => b.score - a.score)
     .slice(0, 10);
 
@@ -576,6 +661,7 @@ function renderLeaderboard(tasks, users) {
           <div style="font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90px;">
             ${sanitizeHtml((u.displayName || "User").split(" ")[0])}</div>
           <div style="font-size:11px;color:${c.ring};font-weight:800;">${u.score}pts</div>
+          <div style="font-size:9px;color:var(--text-muted);white-space:nowrap;">${u.taskCount}t · ${u.eodCount} EOD</div>
         </div>
         <div style="width:100%;height:${c.h};background:${c.bg};border-radius:6px 6px 0 0;opacity:0.2;margin-top:2px;"></div>
       </div>`;
@@ -595,7 +681,7 @@ function renderLeaderboard(tasks, users) {
           flex-shrink:0;overflow:hidden;">${inner}</div>
         <div style="flex:1;min-width:0;">
           <div style="font-size:12px;font-weight:600;">${sanitizeHtml(u.displayName || "User")}</div>
-          <div style="font-size:10px;color:var(--text-muted);">${u.role}</div>
+          <div style="font-size:10px;color:var(--text-muted);">${u.taskCount} task${u.taskCount !== 1 ? "s" : ""} · ${u.eodCount} EOD${u.eodCount !== 1 ? "s" : ""}</div>
         </div>
         <div style="font-size:12px;font-weight:700;color:var(--cyan);">${u.score}pts</div>
       </a>`;
@@ -609,11 +695,12 @@ function renderLeaderboard(tasks, users) {
 
 // ── Member Productivity ───────────────────────────────────────────────────────
 
-function renderMemberProductivity(tasks, users, now) {
+function renderMemberProductivity(tasks, users, now, eodReports = []) {
   const el = document.getElementById("member-productivity");
   if (!el) return;
 
   const members = users;
+  const today = todayKey();
   if (!members.length) {
     el.innerHTML = '<div class="empty-state" style="padding:24px;"><i class="ph ph-users"></i><p>No members yet</p></div>';
     return;
@@ -654,7 +741,10 @@ function renderMemberProductivity(tasks, users, now) {
     });
     const utilization = Math.round((activePoints / capacity) * 100);
 
-    return { ...u, assigned: assigned.length, completed, active, overdue, rate, isRecentlyActive, lastActive, utilization, activePoints, capacity };
+    const memberEods = eodReports.filter((r) => r.userId === u.id);
+    const eodToday = memberEods.some((r) => r.date === today);
+
+    return { ...u, assigned: assigned.length, completed, active, overdue, rate, isRecentlyActive, lastActive, utilization, activePoints, capacity, eods: memberEods.length, eodToday };
   }).sort((a, b) => b.rate - a.rate || b.completed - a.completed);
 
   el.innerHTML = memberStats.map((u) => {
@@ -683,11 +773,14 @@ function renderMemberProductivity(tasks, users, now) {
             <div style="font-size:13px;font-weight:600;color:var(--text-primary);">
               ${sanitizeHtml(u.displayName || "User")}</div>
             <div style="font-size:10px;color:var(--text-muted);margin-top:1px;">
-              ${u.assigned} tasks · ${u.active} active
+              ${u.assigned} tasks · ${u.active} active · ${u.eods} EOD${u.eods !== 1 ? "s" : ""}
               ${u.overdue > 0 ? `· <span style="color:var(--danger);">${u.overdue} overdue</span>` : ""}
             </div>
             <div style="margin-top:4px;display:flex;align-items:center;gap:6px;">
               ${u.utilization < 30 ? `<span style="font-size:9px;padding:2px 6px;border-radius:4px;background:rgba(107,114,128,0.2);color:var(--text-muted);">Empty Handed</span>` : u.utilization > 100 ? `<span style="font-size:9px;padding:2px 6px;border-radius:4px;background:rgba(255,69,96,0.2);color:var(--danger);">Overloaded</span>` : `<span style="font-size:9px;padding:2px 6px;border-radius:4px;background:rgba(16,185,129,0.2);color:var(--green);">Optimal</span>`}
+              <span style="font-size:9px;padding:2px 6px;border-radius:4px;background:${u.eodToday ? "rgba(16,185,129,0.2)" : "rgba(245,163,10,0.18)"};color:${u.eodToday ? "var(--green)" : "var(--amber)"};">
+                ${u.eodToday ? "EOD in ✓" : "EOD pending"}
+              </span>
               <span style="font-size:10px;color:var(--text-muted);">${u.activePoints}/${u.capacity} pts</span>
             </div>
             <div style="margin-top:5px;">
@@ -772,7 +865,7 @@ function renderRecentActivity(logs, users) {
 const observer = new MutationObserver((mutations) => {
   mutations.forEach((mutation) => {
     if (mutation.attributeName === "data-theme") {
-      if (tasksLoaded && usersLoaded && logsLoaded) {
+      if (allLoaded()) {
         renderAnalytics();
       }
     }

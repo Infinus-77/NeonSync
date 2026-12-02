@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NeonSync - EOD Reports</title>
+    <meta name="description" content="NeonSync EOD Reports — share what you worked on at the end of each day." />
+    <link rel="icon" type="image/png" href="NS_logo.png">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Manrope:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <script src="https://unpkg.com/@phosphor-icons/web@2.1.1"></script>
+
+    <link rel="stylesheet" href="./main.css" />
+    <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('neonsync-theme') || 'dark');</script>
+  </head>
+
+  <body>
+
+    <!-- Sidebar overlay (mobile) -->
+    <div class="sidebar-overlay" id="sidebar-overlay"></div>
+
+    <!-- Mobile top bar -->
+    <div class="mobile-topbar" id="mobile-topbar">
+      <button class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Open menu">
+        <i class="ph ph-list"></i>
+      </button>
+      <div class="mobile-logo">
+        <div class="mobile-logo-icon"><i class="ph ph-circles-four"></i></div>
+        <span class="mobile-logo-text">NeonSync</span>
+      </div>
+      <div style="width:36px"></div>
+    </div>
+
+    <div class="app-layout" id="app">
+      <div id="sidebar" class="sidebar"></div>
+
+      <main class="main-content">
+        <!-- Page Header -->
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">EOD Reports</h1>
+            <p class="page-subtitle" id="eod-subtitle">
+              Wrap up your day and let the team know what you worked on
+            </p>
+          </div>
+        </div>
+
+        <div class="eod-layout animate-in">
+          <!-- Today's report -->
+          <section class="card eod-form-card">
+            <div class="section-header">
+              <span class="section-title">
+                <i class="ph ph-pencil-simple-line" style="color:var(--cyan);margin-right:6px;"></i>
+                Today's Report
+              </span>
+              <span class="badge badge-pending" id="eod-status">Not submitted</span>
+            </div>
+
+            <form id="eod-form">
+              <div class="form-group">
+                <label class="form-label" for="eod-work">What did you work on today? *</label>
+                <textarea
+                  id="eod-work"
+                  class="form-input"
+                  rows="8"
+                  maxlength="5000"
+                  required
+                  placeholder="Share what you completed, tasks you handled outside the task board, or anything you worked on your own — just to keep the team in the loop."
+                  style="min-height:150px;"
+                ></textarea>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="eod-blockers">
+                  Blockers / help needed
+                  <span style="color:var(--text-muted);font-weight:400;">(optional)</span>
+                </label>
+                <textarea
+                  id="eod-blockers"
+                  class="form-input"
+                  rows="3"
+                  maxlength="2000"
+                  placeholder="Anything blocking your work? Let the team know."
+                ></textarea>
+              </div>
+
+              <div class="eod-form-actions">
+                <span class="eod-char-count" id="eod-char-count">0 / 5000</span>
+                <button type="submit" class="btn btn-primary" id="eod-submit-btn">
+                  <i class="ph ph-paper-plane-tilt"></i>
+                  <span id="eod-submit-label">Submit Report</span>
+                </button>
+              </div>
+
+              <p class="eod-hint">
+                <i class="ph ph-info"></i>
+                <span id="eod-hint-text">One report per day — you can update it anytime · visible to admins and super admins for review.</span>
+              </p>
+            </form>
+          </section>
+
+          <!-- My history -->
+          <section class="card eod-history-card">
+            <div class="section-header">
+              <span class="section-title">
+                <i class="ph ph-clock-counter-clockwise" style="color:var(--purple);margin-right:6px;"></i>
+                Your Recent Reports
+              </span>
+              <span id="eod-history-count" style="font-size:11px;color:var(--text-muted);"></span>
+            </div>
+            <div id="eod-history" class="eod-history-list">
+              <div class="empty-state" style="padding:24px;">
+                <div class="eod-spinner"></div>
+                <p>Loading your reports...</p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <div id="toast-container" class="toast-container"></div>
+
+    <script type="module" src="./eod.js"></script>
+
+  </body>
+</html>

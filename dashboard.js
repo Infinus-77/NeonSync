@@ -33,10 +33,13 @@ import {
 let currentUser;
 let allTasks = [];
 let allUsers = [];
+let allEodReports = [];
+let eodLoaded = false;
 let assigneeMap = {};
 let selectedAssignees = [];
 let pieChart = null;
 let lineChart = null;
+const EOD_POINTS = 1;
 requireAuth(async (user) => {
   currentUser = user;
 
@@ -79,6 +82,9 @@ requireAuth(async (user) => {
   allUsers.forEach((u) => {
     assigneeMap[u.id] = u;
   });
+
+  renderEodHint(user);
+  listenEodReports(user);
 
   // Real-time tasks listener — scoped by role so Firestore rules don't
   // silently drop tasks that a member is assigned to.
@@ -142,6 +148,127 @@ requireAuth(async (user) => {
     );
   }
 });
+
+// ── EOD hints ────────────────────────────────────────────────────────────────
+
+function isPrivilegedUser(user) {
+  return user.role === "admin" || user.role === "super_admin";
+}
+
+function listenEodReports(user) {
+  const base = [
+    collection(db, "eodReports"),
+    where("companyId", "==", user.companyId),
+  ];
+
+  const q = isPrivilegedUser(user)
+    ? query(...base)
+    : query(...base, where("userId", "==", user.id));
+
+  onSnapshot(
+    q,
+    (snap) => {
+      allEodReports = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      eodLoaded = true;
+      renderEodHint(user);
+      if (isPrivilegedUser(user)) renderLeaderboard(allTasks);
+    },
+    (err) => {
+      console.warn("Dashboard EOD listener error:", err);
+      eodLoaded = true;
+      renderEodHint(user);
+    },
+  );
+}
+
+function renderEodHint(user) {
+  const card = document.getElementById("eod-dash-card");
+  if (!card) return;
+
+  const titleEl = document.getElementById("eod-dash-title");
+  const textEl = document.getElementById("eod-dash-text");
+  const peopleEl = document.getElementById("eod-dash-people");
+  const coverageEl = document.getElementById("eod-dash-coverage");
+  const coverageTextEl = document.getElementById("eod-dash-coverage-text");
+  const progressEl = document.getElementById("eod-dash-progress");
+  const reviewLink = document.getElementById("eod-dash-review");
+  const actionLabel = document.getElementById("eod-dash-action-label");
+
+  const today = todayKey();
+  const isAdmin = isPrivilegedUser(user);
+  const todaysReports = allEodReports.filter((r) => r.date === today);
+  const uniqueSubmitters = new Set(todaysReports.map((r) => r.userId)).size;
+  const totalUsers = allUsers.length;
+  const coverage = totalUsers ? Math.round((uniqueSubmitters / totalUsers) * 100) : 0;
+  const pendingCount = Math.max(0, totalUsers - uniqueSubmitters);
+  const mine = allEodReports.find((r) => r.userId === user.id && r.date === today);
+
+  card.classList.toggle("is-pending", eodLoaded && !mine);
+
+  if (!eodLoaded) {
+    if (titleEl) titleEl.textContent = "Checking today's EOD status...";
+    if (textEl) textEl.textContent = "Loading your end-of-day report status.";
+  } else {
+    if (titleEl) {
+      titleEl.textContent = mine
+        ? "Your EOD report for today is in"
+        : "Your EOD report is still pending";
+    }
+
+    if (textEl) {
+      if (isAdmin) {
+        textEl.textContent = totalUsers
+          ? `${uniqueSubmitters} of ${totalUsers} team member${totalUsers !== 1 ? "s" : ""} submitted today${pendingCount > 0 ? ` · ${pendingCount} pending` : " · everyone is in"}.`
+          : "No team members found yet.";
+      } else {
+        textEl.textContent = mine
+          ? "Thanks for keeping the team in the loop — you can update it anytime."
+          : "Wrap up your day in a minute — include work outside the task board too.";
+      }
+    }
+  }
+
+  if (coverageEl) coverageEl.style.display = isAdmin ? "flex" : "none";
+  if (coverageTextEl) {
+    coverageTextEl.textContent = totalUsers
+      ? `${uniqueSubmitters}/${totalUsers} submitted · ${coverage}%`
+      : "No team members yet";
+  }
+  if (progressEl) progressEl.style.width = `${coverage}%`;
+  if (reviewLink) reviewLink.style.display = isAdmin ? "inline-flex" : "none";
+  if (actionLabel) actionLabel.textContent = !eodLoaded ? "Open EOD" : mine ? "Update EOD" : "Write EOD";
+
+  if (peopleEl) {
+    if (isAdmin && eodLoaded && todaysReports.length) {
+      const avatars = todaysReports.slice(0, 5).map((r) => {
+        const u = assigneeMap[r.userId];
+        const name = u?.displayName || u?.name || r.userName || "User";
+        const profile = {
+          displayName: name,
+          photoURL: u?.photoURL || r.userPhotoURL || "",
+        };
+        return `<span class="eod-dash-avatar" title="${sanitizeHtml(name)}">${avatarHTML(profile, 22)}</span>`;
+      }).join("");
+
+      const more = uniqueSubmitters > 5
+        ? `<span class="eod-dash-more">+${uniqueSubmitters - 5} more</span>`
+        : "";
+
+      peopleEl.innerHTML = avatars + more;
+      peopleEl.style.display = "flex";
+    } else {
+      peopleEl.innerHTML = "";
+      peopleEl.style.display = "none";
+    }
+  }
+}
+
+function todayKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
 function renderDashboard(tasks, user) {
   const now = new Date();
@@ -637,14 +764,24 @@ function buildPodiumHTML(sorted, subtitleFn) {
 }
 
 function renderLeaderboard(tasks) {
-  // Score = number of tasks completed at 100%. Super admins excluded.
+  // Score = completed tasks (at 100%) + submitted EOD reports.
   const scores = {};
+  const taskCounts = {};
+  const eodCounts = {};
+
   tasks.forEach(function (t) {
     if (t.completionPercentage === 100 && t.status === "completed") {
       (t.assignedTo || []).forEach(function (uid) {
         scores[uid] = (scores[uid] || 0) + 1;
+        taskCounts[uid] = (taskCounts[uid] || 0) + 1;
       });
     }
+  });
+
+  allEodReports.forEach(function (r) {
+    if (!r.userId) return;
+    scores[r.userId] = (scores[r.userId] || 0) + EOD_POINTS;
+    eodCounts[r.userId] = (eodCounts[r.userId] || 0) + 1;
   });
 
   const sorted = allUsers
@@ -660,17 +797,16 @@ function renderLeaderboard(tasks) {
   if (!el) return;
 
   const fullCount = function (u) {
-    return tasks.filter(function (t) {
-      return (
-        (t.assignedTo || []).includes(u.id) &&
-        t.status === "completed" &&
-        t.completionPercentage === 100
-      );
-    }).length;
+    return taskCounts[u.id] || 0;
+  };
+  const eodCount = function (u) {
+    return eodCounts[u.id] || 0;
   };
 
   el.innerHTML = buildPodiumHTML(sorted, function (u) {
-    return fullCount(u) + " tasks at 100%";
+    const tasksDone = fullCount(u);
+    const eodsDone = eodCount(u);
+    return `${tasksDone} task${tasksDone !== 1 ? "s" : ""} · ${eodsDone} EOD${eodsDone !== 1 ? "s" : ""}`;
   });
 }
 

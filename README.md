@@ -15,6 +15,7 @@ NeonSync is a comprehensive workspace tool designed to streamline team collabora
 - **📅 Interactive Calendar**: View deadlines, tasks, and custom events on a fully featured, mobile-friendly monthly/weekly/daily calendar.
 - **💬 Real-Time Chat**: Dedicated chat rooms for the whole company, specific admin groups, or individual tasks.
 - **💡 Idea Library**: Capture, organize, and star your team's best ideas with category filtering and reference linking.
+- **📓 EOD Reports**: Everyone can submit a daily end-of-day report — including work outside the task board — while admins and super admins review the whole team's reports in a dedicated review section.
 - **👥 Role-Based Access Control**: Four distinct roles — `Super Admin`, `Admin`, `Member`, and `College Ambassador` — ensuring secure access to capacity planning, analytics, and user management.
 - **📈 Analytics & Capacity Planning**: Admins can track team velocity, monitor individual workload capacity, and balance tasks effectively.
 - **🏢 Multi-Tenant Workspaces**: Users can create a new company workspace or join an existing one using a unique company code.

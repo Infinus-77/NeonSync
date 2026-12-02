@@ -168,6 +168,41 @@
           </div>
         </div>
 
+        <!-- EOD Hint -->
+        <div class="card eod-dash-card animate-in" id="eod-dash-card">
+          <div class="eod-dash-left">
+            <div class="eod-dash-icon" id="eod-dash-icon">
+              <i class="ph ph-notebook"></i>
+            </div>
+            <div style="min-width: 0;">
+              <div class="eod-dash-title" id="eod-dash-title">Checking today's EOD status...</div>
+              <div class="eod-dash-text" id="eod-dash-text">
+                Loading your end-of-day report status.
+              </div>
+              <div class="eod-dash-people" id="eod-dash-people"></div>
+            </div>
+          </div>
+
+          <div class="eod-dash-right">
+            <div class="eod-dash-coverage" id="eod-dash-coverage" style="display: none;">
+              <div class="eod-dash-coverage-text" id="eod-dash-coverage-text"></div>
+              <div class="progress-bar-wrap" style="width: 130px;">
+                <div class="progress-bar-fill" id="eod-dash-progress" style="width: 0%;"></div>
+              </div>
+            </div>
+
+            <a href="eod.html" class="btn btn-secondary btn-sm" id="eod-dash-action">
+              <i class="ph ph-pencil-simple"></i>
+              <span id="eod-dash-action-label">Open EOD</span>
+            </a>
+
+            <a href="eod-review.html" class="btn btn-primary btn-sm" id="eod-dash-review" style="display: none;">
+              <i class="ph ph-clipboard-text"></i>
+              Review
+            </a>
+          </div>
+        </div>
+
         <!-- Admin Activity Timeline -->
         <div class="mb-6" id="charts-row" style="display: none;">
           <div class="card animate-in" style="animation-delay: 0.2s">
@@ -222,6 +257,7 @@
           <div class="card animate-in" id="leaderboard-card" style="animation-delay: 0.4s; display: none; flex: 1;">
             <div class="section-header">
               <span class="section-title">Top Performers</span>
+              <span class="text-sm text-muted">Tasks + EOD reports</span>
             </div>
             <div id="leaderboard-list" data-testid="leaderboard-list"></div>
           </div>
